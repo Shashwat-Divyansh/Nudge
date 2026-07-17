@@ -1,5 +1,6 @@
 import cv2
 import mediapipe as mp
+import time
 
 mp_pose = mp.solutions.pose
 mp_drawing = mp.solutions.drawing_utils
@@ -17,10 +18,25 @@ SLOUCH_THRESHOLD = 0.5
 
 cap = cv2.VideoCapture(0)
 
+# FPS tracking: fps updates once per second (smoothed), total_frames/session_start
+# give a true average printed when you quit, e.g. to compare well-lit vs dim rooms.
+fps = 0.0
+frame_count = 0
+fps_timer = time.time()
+total_frames = 0
+session_start = time.time()
+
 while True:
     ret, frame = cap.read()
     if not ret:
         break
+
+    total_frames += 1
+    frame_count += 1
+    if time.time() - fps_timer >= 1.0:
+        fps = frame_count / (time.time() - fps_timer)
+        frame_count = 0
+        fps_timer = time.time()
 
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     results = pose.process(rgb)
@@ -67,6 +83,9 @@ while True:
     # Colored border as an extra glanceable cue
     cv2.rectangle(frame, (0, 0), (frame.shape[1] - 1, frame.shape[0] - 1), status_color, 8)
 
+    cv2.putText(frame, f"FPS: {fps:.1f}", (20, frame.shape[0] - 20),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+
     cv2.imshow('Posture Test', frame)
 
     if cv2.waitKey(1) & 0xFF == ord('q'):
@@ -74,3 +93,7 @@ while True:
 
 cap.release()
 cv2.destroyAllWindows()
+
+elapsed = time.time() - session_start
+avg_fps = total_frames / elapsed if elapsed > 0 else 0
+print(f"Average FPS this session: {avg_fps:.1f} over {total_frames} frames in {elapsed:.1f}s")
